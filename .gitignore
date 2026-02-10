@@ -25,6 +25,9 @@ AGENTS.local.md
 .cursor/
 .cursors/
 
+# Worktrees
+.worktrees/
+
 # OS
 .DS_Store
 Thumbs.db
