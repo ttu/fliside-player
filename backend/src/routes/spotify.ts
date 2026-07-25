@@ -1,4 +1,7 @@
 import { FastifyInstance } from 'fastify';
+import { existsSync } from 'fs';
+import { readFile } from 'fs/promises';
+import path from 'path';
 import { z } from 'zod';
 import { SpotifyAPI } from '../utils/spotify';
 import { getRedisClient } from '../utils/redis';
@@ -46,6 +49,41 @@ export async function spotifyRoutes(fastify: FastifyInstance) {
     const { MockSpotifyAPI } = await import('../mocks/spotifyAPI');
     spotify = new MockSpotifyAPI();
     fastify.log.info('🎭 Using Mock Spotify API');
+
+    // Serve the album art captured into src/mocks/fixtures/covers. Fixture
+    // images are referenced by these URLs instead of being inlined, which keeps
+    // the generated fixture file small and mock mode working offline.
+    //
+    // Covers are image files, so tsc does not copy them into dist. Run from
+    // dist and we fall back to the source tree.
+    const coverDir = [
+      path.join(__dirname, '..', 'mocks', 'fixtures', 'covers'),
+      path.join(__dirname, '..', '..', 'src', 'mocks', 'fixtures', 'covers'),
+    ].find(candidate => existsSync(candidate));
+
+    if (!coverDir) {
+      fastify.log.warn('🎭 No captured covers found — run: npm run capture:fixtures');
+    }
+
+    fastify.get('/spotify/mock-covers/:file', async (request, reply) => {
+      const { file } = request.params as { file: string };
+
+      // Fixture filenames are generated ids; reject anything else so the
+      // parameter can never escape the covers directory.
+      if (!coverDir || !/^[A-Za-z0-9]+\.(jpg|png)$/.test(file)) {
+        return reply.code(404).send({ error: 'Cover not found' });
+      }
+
+      try {
+        const image = await readFile(path.join(coverDir, file));
+        return reply
+          .type(file.endsWith('.png') ? 'image/png' : 'image/jpeg')
+          .header('cache-control', 'public, max-age=3600')
+          .send(image);
+      } catch {
+        return reply.code(404).send({ error: 'Cover not found' });
+      }
+    });
   } else {
     spotify = new SpotifyAPI(
       process.env.SPOTIFY_CLIENT_ID!,

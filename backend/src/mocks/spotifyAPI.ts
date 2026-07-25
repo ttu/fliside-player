@@ -4,6 +4,9 @@
  * This mock can be used for testing and development without requiring
  * a real Spotify connection or API credentials.
  *
+ * Album, track, and artwork data comes from real releases captured into
+ * ./fixtures by scripts/capture-fixtures.mjs.
+ *
  * Usage:
  *   import { MockSpotifyAPI } from './mocks/spotifyAPI';
  *   const spotify = new MockSpotifyAPI();
@@ -15,12 +18,11 @@ import {
   SpotifyDevice,
   SpotifySearchResult,
   SpotifyTrack,
+  SpotifyAlbum,
 } from '../types';
+import { albumFixtures } from './fixtures/albums';
 
 // Placeholder image as data URI (works offline)
-const PLACEHOLDER_IMAGE_640 =
-  'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQwIiBoZWlnaHQ9IjY0MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iNjQwIiBoZWlnaHQ9IjY0MCIgZmlsbD0iIzMzMzMzMyIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMjQiIGZpbGw9IiM5OTk5OTkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIuM2VtIj5BbGJ1bSBDb3ZlcjwvdGV4dD48L3N2Zz4=';
-
 const PLACEHOLDER_IMAGE_300 =
   'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMzAwIiBoZWlnaHQ9IjMwMCIgZmlsbD0iIzMzMzMzMyIvPjx0ZXh0IHg9IjUwJSIgeT0iNTAlIiBmb250LWZhbWlseT0iQXJpYWwiIGZvbnQtc2l6ZT0iMTgiIGZpbGw9IiM5OTk5OTkiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGR5PSIuM2VtIj5Vc2VyPC90ZXh0Pjwvc3ZnPg==';
 
@@ -34,7 +36,7 @@ export class MockSpotifyAPI {
   private delay: number;
   private mockDevices: SpotifyDevice[] = [];
   private mockTracks: SpotifyTrack[] = [];
-  private mockAlbums: any[] = [];
+  private mockAlbums: SpotifyAlbum[] = [];
 
   constructor(options: MockSpotifyAPIOptions = {}) {
     this.simulateErrors = options.simulateErrors || false;
@@ -75,319 +77,32 @@ export class MockSpotifyAPI {
       },
     ];
 
-    // Mock tracks - diverse set for testing with multiple tracks per album
-    this.mockTracks = [
-      // Mock Album 1 - 4 tracks
-      {
-        id: 'mock-track-1',
-        name: 'Mock Track 1',
-        artists: [{ name: 'Mock Artist' }],
-        album: {
-          id: 'mock-album-1',
-          name: 'Mock Album 1',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-1',
-        duration_ms: 180000,
-      },
-      {
-        id: 'mock-track-2',
-        name: 'Mock Track 2',
-        artists: [{ name: 'Mock Artist' }],
-        album: {
-          id: 'mock-album-1',
-          name: 'Mock Album 1',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-2',
-        duration_ms: 200000,
-      },
-      {
-        id: 'mock-track-1-3',
-        name: 'Mock Track 3',
-        artists: [{ name: 'Mock Artist' }],
-        album: {
-          id: 'mock-album-1',
-          name: 'Mock Album 1',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-1-3',
-        duration_ms: 195000,
-      },
-      {
-        id: 'mock-track-1-4',
-        name: 'Mock Track 4',
-        artists: [{ name: 'Mock Artist' }],
-        album: {
-          id: 'mock-album-1',
-          name: 'Mock Album 1',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-1-4',
-        duration_ms: 220000,
-      },
-      // Jazz Collection - 5 tracks
-      {
-        id: 'mock-track-3',
-        name: 'Jazz Night',
-        artists: [{ name: 'Smooth Jazz Band' }],
-        album: {
-          id: 'mock-album-2',
-          name: 'Jazz Collection',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-3',
-        duration_ms: 240000,
-      },
-      {
-        id: 'mock-track-3-2',
-        name: 'Midnight Blues',
-        artists: [{ name: 'Smooth Jazz Band' }],
-        album: {
-          id: 'mock-album-2',
-          name: 'Jazz Collection',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-3-2',
-        duration_ms: 255000,
-      },
-      {
-        id: 'mock-track-3-3',
-        name: 'Smooth Saxophone',
-        artists: [{ name: 'Smooth Jazz Band' }],
-        album: {
-          id: 'mock-album-2',
-          name: 'Jazz Collection',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-3-3',
-        duration_ms: 230000,
-      },
-      {
-        id: 'mock-track-3-4',
-        name: 'City Lights',
-        artists: [{ name: 'Smooth Jazz Band' }],
-        album: {
-          id: 'mock-album-2',
-          name: 'Jazz Collection',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-3-4',
-        duration_ms: 245000,
-      },
-      {
-        id: 'mock-track-3-5',
-        name: 'Evening Breeze',
-        artists: [{ name: 'Smooth Jazz Band' }],
-        album: {
-          id: 'mock-album-2',
-          name: 'Jazz Collection',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-3-5',
-        duration_ms: 250000,
-      },
-      // Rock Hits - 6 tracks
-      {
-        id: 'mock-track-4',
-        name: 'Rock Anthem',
-        artists: [{ name: 'Rock Band' }],
-        album: {
-          id: 'mock-album-3',
-          name: 'Rock Hits',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-4',
-        duration_ms: 210000,
-      },
-      {
-        id: 'mock-track-4-2',
-        name: 'Thunder Road',
-        artists: [{ name: 'Rock Band' }],
-        album: {
-          id: 'mock-album-3',
-          name: 'Rock Hits',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-4-2',
-        duration_ms: 225000,
-      },
-      {
-        id: 'mock-track-4-3',
-        name: 'Guitar Solo',
-        artists: [{ name: 'Rock Band' }],
-        album: {
-          id: 'mock-album-3',
-          name: 'Rock Hits',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-4-3',
-        duration_ms: 195000,
-      },
-      {
-        id: 'mock-track-4-4',
-        name: 'Power Chord',
-        artists: [{ name: 'Rock Band' }],
-        album: {
-          id: 'mock-album-3',
-          name: 'Rock Hits',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-4-4',
-        duration_ms: 200000,
-      },
-      {
-        id: 'mock-track-4-5',
-        name: 'Stage Dive',
-        artists: [{ name: 'Rock Band' }],
-        album: {
-          id: 'mock-album-3',
-          name: 'Rock Hits',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-4-5',
-        duration_ms: 215000,
-      },
-      {
-        id: 'mock-track-4-6',
-        name: 'Encore',
-        artists: [{ name: 'Rock Band' }],
-        album: {
-          id: 'mock-album-3',
-          name: 'Rock Hits',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-4-6',
-        duration_ms: 240000,
-      },
-      // Electronic Vibes - 4 tracks
-      {
-        id: 'mock-track-5',
-        name: 'Electronic Dreams',
-        artists: [{ name: 'DJ Producer' }],
-        album: {
-          id: 'mock-album-4',
-          name: 'Electronic Vibes',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-5',
-        duration_ms: 195000,
-      },
-      {
-        id: 'mock-track-5-2',
-        name: 'Bass Drop',
-        artists: [{ name: 'DJ Producer' }],
-        album: {
-          id: 'mock-album-4',
-          name: 'Electronic Vibes',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-5-2',
-        duration_ms: 210000,
-      },
-      {
-        id: 'mock-track-5-3',
-        name: 'Synth Wave',
-        artists: [{ name: 'DJ Producer' }],
-        album: {
-          id: 'mock-album-4',
-          name: 'Electronic Vibes',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-5-3',
-        duration_ms: 185000,
-      },
-      {
-        id: 'mock-track-5-4',
-        name: 'Digital Pulse',
-        artists: [{ name: 'DJ Producer' }],
-        album: {
-          id: 'mock-album-4',
-          name: 'Electronic Vibes',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-5-4',
-        duration_ms: 205000,
-      },
-      // Classical Masterpieces - 5 tracks
-      {
-        id: 'mock-track-6',
-        name: 'Classical Symphony',
-        artists: [{ name: 'Orchestra' }],
-        album: {
-          id: 'mock-album-5',
-          name: 'Classical Masterpieces',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-6',
-        duration_ms: 300000,
-      },
-      {
-        id: 'mock-track-6-2',
-        name: 'Moonlight Sonata',
-        artists: [{ name: 'Orchestra' }],
-        album: {
-          id: 'mock-album-5',
-          name: 'Classical Masterpieces',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-6-2',
-        duration_ms: 320000,
-      },
-      {
-        id: 'mock-track-6-3',
-        name: 'Four Seasons',
-        artists: [{ name: 'Orchestra' }],
-        album: {
-          id: 'mock-album-5',
-          name: 'Classical Masterpieces',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-6-3',
-        duration_ms: 280000,
-      },
-      {
-        id: 'mock-track-6-4',
-        name: 'Canon in D',
-        artists: [{ name: 'Orchestra' }],
-        album: {
-          id: 'mock-album-5',
-          name: 'Classical Masterpieces',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-6-4',
-        duration_ms: 310000,
-      },
-      {
-        id: 'mock-track-6-5',
-        name: 'Requiem',
-        artists: [{ name: 'Orchestra' }],
-        album: {
-          id: 'mock-album-5',
-          name: 'Classical Masterpieces',
-          images: [{ url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 }],
-        },
-        uri: 'spotify:track:mock-track-6-5',
-        duration_ms: 350000,
-      },
-    ];
+    // Real album/track data captured into ./fixtures. Tracks are stored lean in
+    // the fixture, so expand each one back into a full Spotify track object.
+    this.mockAlbums = albumFixtures.map(fixture => ({
+      id: fixture.id,
+      name: fixture.name,
+      artists: fixture.artists,
+      images: fixture.images,
+      uri: fixture.uri,
+      release_date: fixture.release_date,
+      total_tracks: fixture.total_tracks,
+    }));
 
-    // Create mock albums from tracks
-    const albumMap = new Map<string, any>();
-    this.mockTracks.forEach(track => {
-      if (!albumMap.has(track.album.id)) {
-        albumMap.set(track.album.id, {
-          id: track.album.id,
-          name: track.album.name,
-          artists: track.artists,
-          images: track.album.images,
-          uri: `spotify:album:${track.album.id}`,
-          release_date: '2024-01-01',
-          total_tracks: this.mockTracks.filter(t => t.album.id === track.album.id).length,
-        });
-      }
-    });
-    this.mockAlbums = Array.from(albumMap.values());
+    this.mockTracks = albumFixtures.flatMap(fixture =>
+      fixture.tracks.map(track => ({
+        id: track.id,
+        name: track.name,
+        artists: fixture.artists,
+        album: {
+          id: fixture.id,
+          name: fixture.name,
+          images: fixture.images,
+        },
+        uri: track.uri,
+        duration_ms: track.duration_ms,
+      }))
+    );
   }
 
   generatePKCEChallenge(): { codeVerifier: string; codeChallenge: string } {
@@ -467,7 +182,7 @@ export class MockSpotifyAPI {
         filteredAlbums = this.mockAlbums.filter(
           album =>
             album.name.toLowerCase().includes(queryLower) ||
-            album.artists.some((artist: any) => artist.name.toLowerCase().includes(queryLower))
+            album.artists.some(artist => artist.name.toLowerCase().includes(queryLower))
         );
       }
 
@@ -540,22 +255,22 @@ export class MockSpotifyAPI {
     });
   }
 
-  async getAlbum(accessToken: string, albumId: string): Promise<any> {
+  async getAlbum(_accessToken: string, albumId: string): Promise<any> {
     await this.simulateDelay();
 
     if (this.simulateErrors) {
       throw new Error('Failed to get album');
     }
 
+    const album = this.mockAlbums.find(candidate => candidate.id === albumId);
+    if (!album) {
+      throw new Error(`Album not found: ${albumId}`);
+    }
+
     const albumTracks = this.mockTracks.filter(track => track.album.id === albumId);
 
     return {
-      id: albumId,
-      name: albumTracks[0]?.album.name || 'Mock Album',
-      artists: [{ name: 'Mock Artist' }],
-      images: albumTracks[0]?.album.images || [
-        { url: PLACEHOLDER_IMAGE_640, width: 640, height: 640 },
-      ],
+      ...album,
       tracks: {
         items: albumTracks,
         total: albumTracks.length,

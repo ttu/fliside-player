@@ -4,12 +4,19 @@
  * This mock can be used for testing and development without requiring
  * a real Spotify connection or Premium account.
  *
+ * Track metadata mirrors the real album fixtures the backend serves (see
+ * backend/src/mocks/fixtures), and "playing" produces a quiet generated noise
+ * bed rather than actual audio.
+ *
  * Usage:
  *   import { setupSpotifySDKMock } from './mocks/spotifySDK';
  *   setupSpotifySDKMock();
  */
 
 /// <reference types="../types/spotify" />
+
+import { MockNoiseAudio } from './noiseAudio';
+import { harvestTracksFromResponse, lookupTrack, whenCatalogSettled } from './trackCatalog';
 
 // Placeholder image as data URI (works offline)
 const PLACEHOLDER_IMAGE_640 =
@@ -36,10 +43,12 @@ class MockSpotifyPlayer implements Spotify.Player {
   private volume: number = 0.5;
   private positionInterval: number | null = null;
   private simulateErrors: boolean;
+  private noise: MockNoiseAudio;
 
   constructor(_init: Spotify.PlayerInit, options: MockPlayerOptions = {}) {
     this.deviceId = options.deviceId || 'mock-device-id-' + Math.random().toString(36).substr(2, 9);
     this.simulateErrors = options.simulateErrors || false;
+    this.noise = new MockNoiseAudio(this.volume);
 
     // Initialize state
     this.state = {
@@ -100,6 +109,7 @@ class MockSpotifyPlayer implements Spotify.Player {
       clearInterval(this.positionInterval);
       this.positionInterval = null;
     }
+    this.noise.dispose();
     this.emit('not_ready', { device_id: this.deviceId });
   }
 
@@ -191,6 +201,7 @@ class MockSpotifyPlayer implements Spotify.Player {
       clearInterval(this.positionInterval);
       this.positionInterval = null;
     }
+    this.noise.stop();
     this.emit('player_state_changed', await this.getCurrentState());
   }
 
@@ -247,6 +258,8 @@ class MockSpotifyPlayer implements Spotify.Player {
     }
 
     this.startPositionUpdates();
+    void this.noise.start();
+
     const state = await this.getCurrentState();
     if (state) {
       this.emit('player_state_changed', state);
@@ -270,6 +283,7 @@ class MockSpotifyPlayer implements Spotify.Player {
       throw new Error('Mock volume error');
     }
     this.volume = Math.max(0, Math.min(1, volume));
+    this.noise.setVolume(this.volume);
   }
 
   async togglePlay(): Promise<void> {
@@ -308,6 +322,7 @@ class MockSpotifyPlayer implements Spotify.Player {
             clearInterval(this.positionInterval);
             this.positionInterval = null;
           }
+          this.noise.stop();
         }
 
         const state = await this.getCurrentState();
@@ -327,8 +342,22 @@ class MockSpotifyPlayer implements Spotify.Player {
   // Mock helper methods for testing
   setState(state: Partial<MockPlayerState>): void {
     this.state = { ...this.state, ...state };
+
+    // Keep the noise bed in step when playback is toggled directly rather than
+    // through pause()/resume() — the fetch interceptor does exactly that.
+    if (state.paused === true) {
+      this.noise.stop();
+    } else if (state.paused === false) {
+      void this.noise.start();
+    }
+
     if (this.connected) {
-      this.emit('player_state_changed', this.getCurrentState());
+      // getCurrentState is async: emit the state, not the promise.
+      this.getCurrentState().then(current => {
+        if (current) {
+          this.emit('player_state_changed', current);
+        }
+      });
     }
   }
 
@@ -356,32 +385,39 @@ class MockSpotifyPlayer implements Spotify.Player {
     return { ...this.state };
   }
 
+  isConnected(): boolean {
+    return this.connected;
+  }
+
   // Method to simulate track change from API
   async simulateTrackChange(
     trackUri: string,
     trackName?: string,
     durationMs?: number
   ): Promise<void> {
-    // Try to find track in mock data or create a default one
+    // Prefer real metadata harvested from the API; fall back to a default track
     const trackId = trackUri.split(':').pop() || 'mock-track';
-    const mockTrack: Spotify.WebPlaybackTrack = {
-      id: trackId,
-      uri: trackUri,
-      name: trackName || `Mock Track ${trackId}`,
-      artists: [{ name: 'Mock Artist', uri: 'spotify:artist:mock' }],
-      album: {
-        uri: 'spotify:album:mock-album',
-        name: 'Mock Album',
-        images: [
-          {
-            url: 'https://via.placeholder.com/640',
-            width: 640,
-            height: 640,
+    const known = lookupTrack(trackUri);
+    const mockTrack: Spotify.WebPlaybackTrack = known
+      ? { ...known, name: trackName || known.name, duration_ms: durationMs || known.duration_ms }
+      : {
+          id: trackId,
+          uri: trackUri,
+          name: trackName || `Mock Track ${trackId}`,
+          artists: [{ name: 'Mock Artist', uri: 'spotify:artist:mock' }],
+          album: {
+            uri: 'spotify:album:mock-album',
+            name: 'Mock Album',
+            images: [
+              {
+                url: PLACEHOLDER_IMAGE_640,
+                width: 640,
+                height: 640,
+              },
+            ],
           },
-        ],
-      },
-      duration_ms: durationMs || 180000, // 3 minutes default
-    };
+          duration_ms: durationMs || 180000, // 3 minutes default
+        };
 
     this.setTrack(mockTrack);
     // If not paused, start position updates
@@ -391,8 +427,24 @@ class MockSpotifyPlayer implements Spotify.Player {
   }
 }
 
-// Global instance for API access
-let globalMockPlayerInstance: MockSpotifyPlayer | null = null;
+// Every mock player built so far. React StrictMode mounts the app's player
+// twice in development, so tracking only the newest instance would leave the
+// interceptor talking to a player nothing is listening to.
+const mockPlayerInstances = new Set<MockSpotifyPlayer>();
+
+/**
+ * The players worth driving from intercepted API calls: the connected ones,
+ * falling back to the most recent instance before anything has connected.
+ */
+function activeMockPlayers(): MockSpotifyPlayer[] {
+  const connected = [...mockPlayerInstances].filter(player => player.isConnected());
+  if (connected.length > 0) {
+    return connected;
+  }
+
+  const newest = [...mockPlayerInstances].pop();
+  return newest ? [newest] : [];
+}
 
 /**
  * Setup mock Spotify SDK
@@ -403,8 +455,8 @@ export function setupSpotifySDKMock(options: MockPlayerOptions = {}): void {
     Player: class extends MockSpotifyPlayer {
       constructor(init: Spotify.PlayerInit) {
         super(init, options);
-        // Store global instance for API access
-        globalMockPlayerInstance = this as any;
+        // Register for API-driven state changes
+        mockPlayerInstances.add(this);
       }
     } as typeof Spotify.Player,
   };
@@ -424,29 +476,35 @@ export function setupSpotifySDKMock(options: MockPlayerOptions = {}): void {
     const urlString = typeof url === 'string' ? url : url.toString();
 
     // Intercept playback start requests
-    if (
-      urlString.includes('/api/spotify/play') &&
-      options?.method === 'PUT' &&
-      globalMockPlayerInstance
-    ) {
+    if (urlString.includes('/api/spotify/play') && options?.method === 'PUT') {
       try {
         const body = options?.body ? JSON.parse(options.body as string) : {};
         const uris = body.uris || [];
+        const offset = body.offset?.position ?? 0;
+        const startUri = uris[offset] || uris[0];
 
-        if (uris.length > 0) {
-          // Extract track info from URI
-          const firstUri = uris[0];
-          const trackId = firstUri.split(':').pop() || 'mock-track';
+        if (!startUri) {
+          // A play request without URIs is a resume: keep the current track.
+          activeMockPlayers().forEach(player => {
+            player.setState({ paused: false });
+            player.startPositionUpdates();
+          });
+        } else {
+          // The album this track belongs to is usually still being parsed when
+          // playback starts, so let those harvests land first.
+          await whenCatalogSettled();
 
-          // Create mock track from URI
-          const mockTrack: Spotify.WebPlaybackTrack = {
+          // Prefer the real metadata the app has already fetched for this track;
+          // fall back to a placeholder if playback starts from a cold cache.
+          const trackId = startUri.split(':').pop() || 'mock-track';
+          const track: Spotify.WebPlaybackTrack = lookupTrack(startUri) || {
             id: trackId,
-            uri: firstUri,
-            name: `Mock Track ${trackId}`,
-            artists: [{ name: 'Mock Artist', uri: 'spotify:artist:mock' }],
+            uri: startUri,
+            name: 'Unknown Track',
+            artists: [{ name: 'Unknown Artist', uri: 'spotify:artist:unknown' }],
             album: {
-              uri: 'spotify:album:mock-album',
-              name: 'Mock Album',
+              uri: 'spotify:album:unknown',
+              name: 'Unknown Album',
               images: [
                 {
                   url: PLACEHOLDER_IMAGE_640,
@@ -459,17 +517,45 @@ export function setupSpotifySDKMock(options: MockPlayerOptions = {}): void {
           };
 
           // Update mock SDK state
-          globalMockPlayerInstance.setTrack(mockTrack);
-          globalMockPlayerInstance.setState({ paused: false });
-          globalMockPlayerInstance.startPositionUpdates();
+          activeMockPlayers().forEach(player => {
+            player.setTrack(track);
+            player.setState({ paused: false });
+            player.startPositionUpdates();
+          });
         }
       } catch (e) {
         console.warn('Failed to intercept playback start:', e);
       }
     }
 
-    // Call original fetch
-    return originalFetch.apply(this, args);
+    // The app pauses and sets volume through the API rather than the SDK, so
+    // mirror those onto the mock player too — otherwise playback (and its noise)
+    // would run on regardless.
+    if (urlString.includes('/api/spotify/pause') && options?.method === 'PUT') {
+      activeMockPlayers().forEach(player => player.setState({ paused: true }));
+    }
+
+    if (urlString.includes('/api/spotify/volume') && options?.method === 'PUT') {
+      try {
+        const body = options?.body ? JSON.parse(options.body as string) : {};
+        if (typeof body.volume === 'number') {
+          // The API takes a percentage; the SDK takes 0..1.
+          await Promise.all(activeMockPlayers().map(player => player.setVolume(body.volume / 100)));
+        }
+      } catch (e) {
+        console.warn('Failed to intercept volume change:', e);
+      }
+    }
+
+    const response = await originalFetch.apply(this, args);
+
+    // Learn track metadata from the responses the app fetches anyway, so
+    // playback can report what is actually playing.
+    if (urlString.includes('/api/spotify/search') || urlString.includes('/api/spotify/albums/')) {
+      harvestTracksFromResponse(response.clone().json());
+    }
+
+    return response;
   };
 
   console.log('✅ Spotify SDK Mock initialized');
@@ -491,7 +577,7 @@ export function createMockTrack(
       name: overrides.album?.name || 'Mock Album',
       images: overrides.album?.images || [
         {
-          url: 'https://via.placeholder.com/640',
+          url: PLACEHOLDER_IMAGE_640,
           width: 640,
           height: 640,
         },
@@ -505,6 +591,8 @@ export function createMockTrack(
  * Cleanup mock SDK
  */
 export function cleanupSpotifySDKMock(): void {
+  mockPlayerInstances.forEach(player => player.disconnect());
+  mockPlayerInstances.clear();
   delete (window as any).Spotify;
   delete (window as any).onSpotifyWebPlaybackSDKReady;
 }

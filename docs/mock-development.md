@@ -115,34 +115,49 @@ The mock SDK provides:
 - ✅ Event listeners (ready, state_changed, errors)
 - ✅ Playback control (play, pause, skip, seek, volume)
 - ✅ Position updates (simulated)
+- ✅ Generated background noise during playback
+- ✅ Real track metadata (learned from the API responses the app fetches)
 - ✅ Error simulation
 - ✅ Custom device IDs
 
-**Default Mock Track:**
+**Playback audio:** there is no real stream in mock mode. Pressing play starts a
+quiet generated noise bed — filtered brown noise with sparse crackle, like a
+needle in a groove — so playback is audible without pretending to be music. It
+follows the player volume and fades in and out with play/pause. See
+`frontend/src/mocks/noiseAudio.ts`.
 
-- Name: "Mock Track"
-- Artist: "Mock Artist"
-- Duration: 3 minutes
-- Album artwork: Placeholder image
+The app drives play, pause, and volume through the backend API rather than the
+SDK, so the mock intercepts those requests and mirrors them onto the mock
+player. Track skipping is not mirrored: `⏭`/`⏮` reach the mock API but do not
+change the mock SDK's current track.
 
 ### Backend API Mock
 
 The mock API provides:
 
 - ✅ All SpotifyAPI methods
-- ✅ Mock search results
+- ✅ Search over the captured fixtures
 - ✅ Mock devices (Web Player, Phone)
 - ✅ Mock user profile
-- ✅ Mock albums and tracks
+- ✅ Real albums and tracks with real cover art
 - ✅ Error simulation
 - ✅ Network delay simulation
 
-**Default Mock Data:**
+**Fixture data:** 8 real albums (86 tracks) with real artwork, captured from
+MusicBrainz and the Cover Art Archive into `backend/src/mocks/fixtures/`.
+Neither source needs authentication, so mock mode stays credential-free, and
+because everything is captured to disk it works offline.
 
-- 2 mock tracks
-- 2 mock devices
-- 1 mock user profile
-- Mock albums
+Regenerate or change the album list with:
+
+```bash
+npm run capture:fixtures
+```
+
+The album list lives at the top of `scripts/capture-fixtures.mjs`. Cover images
+are written to `backend/src/mocks/fixtures/covers/` and served by the backend at
+`/api/spotify/mock-covers/:file` (mock mode only), which keeps the generated
+fixture file small.
 
 ## Customizing Mocks
 

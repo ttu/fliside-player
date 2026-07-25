@@ -263,8 +263,8 @@ test.describe('FlipSide Player - Application Flow', () => {
     const searchInput = page.locator('input[placeholder*="Search"]');
     await expect(searchInput).toBeVisible({ timeout: 5000 });
 
-    // Search for an album (use "Mock" to match "Mock Album 1" from mock data)
-    await searchInput.fill('Mock');
+    // Search for an album ("Blue" matches Kind of Blue / Blue in the fixtures)
+    await searchInput.fill('Blue');
 
     // Wait for search API call and results to appear
     await page.waitForResponse(

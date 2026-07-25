@@ -20,6 +20,7 @@
     "backend:dev:mock": "USE_MOCK_SPOTIFY=true npm run dev --workspace=backend",
     "frontend:dev": "npm run dev --workspace=frontend",
     "frontend:dev:mock": "VITE_USE_MOCK_SDK=true npm run dev --workspace=frontend",
+    "capture:fixtures": "node scripts/capture-fixtures.mjs",
     "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
     "start": "npm run start --workspace=backend",
     "lint": "npm run lint --workspace=frontend && npm run lint --workspace=backend",
