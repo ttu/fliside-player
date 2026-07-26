@@ -4,6 +4,7 @@ import { useUIStore } from '../stores/uiStore';
 import { usePlayerStore } from '../stores/playerStore';
 import { triggerPremiumWarning } from '../utils/premiumWarning';
 import { SpotifyAlbum } from '../types';
+import { HeartIcon, SearchIcon } from './icons';
 
 interface SearchBarProps {
   className?: string;
@@ -18,6 +19,7 @@ export function SearchBar({ className = '' }: SearchBarProps) {
 
   const searchTimeoutRef = useRef<NodeJS.Timeout>();
   const searchRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const {
     setCurrentAlbum,
     setAlbumTracks,
@@ -164,6 +166,21 @@ export function SearchBar({ className = '' }: SearchBarProps) {
     };
   }, []);
 
+  // "/" focuses the search field, matching the keycap hint in the input
+  useEffect(() => {
+    const handleSlash = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+      event.preventDefault();
+      inputRef.current?.focus();
+    };
+
+    document.addEventListener('keydown', handleSlash);
+    return () => document.removeEventListener('keydown', handleSlash);
+  }, []);
+
   // Cleanup timeout
   useEffect(() => {
     return () => {
@@ -176,16 +193,25 @@ export function SearchBar({ className = '' }: SearchBarProps) {
   return (
     <div ref={searchRef} className={`search-bar ${className}`}>
       <div className="search-input-container">
+        <span className="search-icon">
+          <SearchIcon size={17} />
+        </span>
         <input
+          ref={inputRef}
           type="text"
-          placeholder="Search for albums..."
+          placeholder="Search albums, artists…"
           value={query}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
+          onFocus={() => results.length > 0 && setShowResults(true)}
           className="search-input"
           autoComplete="off"
         />
-        {isLoading && <div className="search-loading">⟳</div>}
+        {isLoading ? (
+          <span className="search-loading" aria-label="Searching" />
+        ) : (
+          !query && <kbd className="search-key">/</kbd>
+        )}
       </div>
 
       {showResults && (
@@ -193,32 +219,41 @@ export function SearchBar({ className = '' }: SearchBarProps) {
           {error ? (
             <div className="search-error">{error}</div>
           ) : results.length > 0 ? (
-            <ul className="results-list">
-              {results.map(album => (
-                <li key={album.id} className="result-item" onClick={() => handleAlbumSelect(album)}>
-                  <div className="album-info">
-                    {album.images[0] && (
-                      <img src={album.images[0].url} alt={album.name} className="album-thumbnail" />
-                    )}
+            <>
+              <div className="dropdown-eyebrow">Results</div>
+              <ul className="results-list">
+                {results.map(album => (
+                  <li
+                    key={album.id}
+                    className="result-item"
+                    onClick={() => handleAlbumSelect(album)}
+                  >
+                    <div className="album-thumbnail">
+                      {album.images[0] && <img src={album.images[0].url} alt="" />}
+                    </div>
                     <div className="album-details">
                       <div className="album-name">{album.name}</div>
                       <div className="album-artist">
                         {album.artists.map(a => a.name).join(', ')}
                       </div>
-                      <div className="album-year">{new Date(album.release_date).getFullYear()}</div>
-                      <div className="album-tracks">{album.total_tracks} tracks</div>
+                    </div>
+                    <div className="album-meta">
+                      {new Date(album.release_date).getFullYear()} · {album.total_tracks} tracks
                     </div>
                     <button
                       className={`favorite-toggle ${isFavorite(album.id) ? 'is-favorite' : ''}`}
                       onClick={e => handleFavoriteToggle(e, album)}
                       title={isFavorite(album.id) ? 'Remove from favorites' : 'Add to favorites'}
+                      aria-label={
+                        isFavorite(album.id) ? 'Remove from favorites' : 'Add to favorites'
+                      }
                     >
-                      ♥
+                      <HeartIcon size={15} />
                     </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+            </>
           ) : query.trim() && !isLoading ? (
             <div className="no-results">No albums found for "{query}"</div>
           ) : null}

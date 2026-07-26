@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { useAuthStore } from '../stores/authStore';
+import { ChevronDownIcon, LogOutIcon } from './icons';
 
 interface UserMenuProps {
   className?: string;
@@ -40,7 +41,9 @@ export function UserMenu({ className = '' }: UserMenuProps) {
           className="user-avatar"
         />
         <span className="user-name">{user?.display_name}</span>
-        <span className={`dropdown-arrow ${isOpen ? 'open' : ''}`}>▼</span>
+        <span className={`dropdown-arrow ${isOpen ? 'open' : ''}`}>
+          <ChevronDownIcon size={13} />
+        </span>
       </div>
 
       {isOpen && (
@@ -60,8 +63,10 @@ export function UserMenu({ className = '' }: UserMenuProps) {
           <div className="dropdown-divider"></div>
 
           <button className="dropdown-item logout-item" onClick={handleLogout}>
-            <span className="dropdown-icon">↗</span>
-            <span>Logout</span>
+            <span className="dropdown-icon">
+              <LogOutIcon size={17} />
+            </span>
+            <span>Log out</span>
           </button>
         </div>
       )}

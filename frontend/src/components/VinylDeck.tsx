@@ -8,6 +8,20 @@ interface VinylDeckProps {
   className?: string;
 }
 
+// Milliseconds per platter revolution (the design's 14s spin loop)
+const SPIN_PERIOD_MS = 14000;
+
+// Groove/tonearm geometry, taken from the design file's constants.
+// The playhead rides a line 14 degrees below horizontal-right (not 3 o'clock),
+// travelling from the outer groove inwards, so the arm swings down and in.
+const GROOVE_ANGLE = (14 * Math.PI) / 180;
+const R_START = 0.94; // outer groove (side start), as a fraction of disc radius
+const R_END = 0.42; // inner groove (side end), just outside the label
+// Arm pivot, offset from the disc centre in units of disc radius.
+// The design places it at (0.87, 0.05) of the square disc box.
+const PIVOT_X = (0.87 - 0.5) * 2;
+const PIVOT_Y = (0.05 - 0.5) * 2;
+
 export function VinylDeck({ className = '' }: VinylDeckProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animationRef = useRef<number>();
@@ -30,6 +44,10 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
   const lastSeekTimeRef = useRef<number>(0);
   // Track mismatch spam guard
   const lastSyncedTrackIdRef = useRef<string | null>(null);
+  const tonearmRef = useRef<HTMLDivElement>(null);
+  // Platter rotation, advanced only while playing so a paused deck sits still
+  const spinAngleRef = useRef<number>(0);
+  const lastSpinTsRef = useRef<number | null>(null);
 
   const mapSdkTrackToSpotifyTrack = useCallback((sdkTrack: any): SpotifyTrack => {
     return {
@@ -47,13 +65,13 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
     };
   }, []);
 
+  // Distance along the groove line, not straight-line distance from the centre:
+  // projecting lets a drag anywhere near the line map onto it, as the design does.
   const getRadiusFromPointer = useCallback((event: MouseEvent, canvas: HTMLCanvasElement) => {
     const rect = canvas.getBoundingClientRect();
-    const centerX = rect.width / 2;
-    const centerY = rect.height / 2;
-    const x = event.clientX - rect.left - centerX;
-    const y = event.clientY - rect.top - centerY;
-    return Math.sqrt(x * x + y * y);
+    const x = event.clientX - rect.left - rect.width / 2;
+    const y = event.clientY - rect.top - rect.height / 2;
+    return x * Math.cos(GROOVE_ANGLE) + y * Math.sin(GROOVE_ANGLE);
   }, []);
 
   const getTimeFromRadius = useCallback(
@@ -63,8 +81,8 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
 
       if (sideTotalMs === 0) return 0;
 
-      const outerRadius = canvasRadius - 10;
-      const innerRadius = canvasRadius * 0.3;
+      const outerRadius = canvasRadius * R_START;
+      const innerRadius = canvasRadius * R_END;
 
       // Clamp radius to valid range
       const clampedRadius = Math.max(innerRadius, Math.min(outerRadius, radius));
@@ -131,23 +149,12 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
     [player, vinyl.activeSide, album.sideATracks, album.sideBTracks, track]
   );
 
-  const handleCanvasClick = useCallback(
-    async (event: MouseEvent) => {
-      const canvas = canvasRef.current;
-      if (!canvas || !player) return;
+  // Distance from the playhead at which a press grabs it rather than seeking.
+  // Touch contacts are coarse, so they get a larger grab radius than a mouse.
+  const grabSlopFor = (pointerType: string) => (pointerType === 'mouse' ? 30 : 44);
 
-      const rect = canvas.getBoundingClientRect();
-      const canvasRadius = Math.min(rect.width, rect.height) / 2 - 20;
-      const radius = getRadiusFromPointer(event, canvas);
-      const sideElapsedMs = getTimeFromRadius(radius, canvasRadius);
-
-      await seekToPosition(sideElapsedMs);
-    },
-    [player, getRadiusFromPointer, getTimeFromRadius, seekToPosition]
-  );
-
-  const handleMouseDown = useCallback(
-    (event: MouseEvent) => {
+  const handlePointerDown = useCallback(
+    (event: PointerEvent) => {
       const canvas = canvasRef.current;
       if (!canvas || !player) return;
 
@@ -155,7 +162,6 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
       const canvasRadius = Math.min(rect.width, rect.height) / 2 - 20;
       const radius = getRadiusFromPointer(event, canvas);
 
-      // Check if click is near the needle (within reasonable distance)
       const sideTracks = vinyl.activeSide === 'A' ? album.sideATracks : album.sideBTracks;
       const sideTotalMs = sideTracks.reduce((sum, t) => sum + (t?.duration_ms || 0), 0);
 
@@ -168,13 +174,17 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
         const sideElapsedMs = elapsedBeforeCurrent + animatedPositionMsRef.current;
         const progress = sideElapsedMs / sideTotalMs;
 
-        const outerRadius = canvasRadius - 10;
-        const innerRadius = canvasRadius * 0.3;
+        const outerRadius = canvasRadius * R_START;
+        const innerRadius = canvasRadius * R_END;
         const needleRadius = outerRadius - progress * (outerRadius - innerRadius);
 
-        // If within 30px of needle, start dragging
-        if (Math.abs(radius - needleRadius) < 30) {
+        if (Math.abs(radius - needleRadius) < grabSlopFor(event.pointerType)) {
           isDraggingRef.current = true;
+          // Capture so the scrub keeps tracking if the finger leaves the canvas,
+          // and so we get pointerup even when it is released elsewhere.
+          canvas.setPointerCapture(event.pointerId);
+          // Only now suppress the browser gesture: a press that is not grabbing
+          // the playhead should still be able to scroll the page on mobile.
           event.preventDefault();
         }
       }
@@ -182,12 +192,14 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
     [player, getRadiusFromPointer, vinyl.activeSide, album.sideATracks, album.sideBTracks, track]
   );
 
-  const handleMouseMove = useCallback(
-    (event: MouseEvent) => {
+  const handlePointerMove = useCallback(
+    (event: PointerEvent) => {
       if (!isDraggingRef.current) return;
 
       const canvas = canvasRef.current;
       if (!canvas) return;
+
+      event.preventDefault();
 
       const rect = canvas.getBoundingClientRect();
       const canvasRadius = Math.min(rect.width, rect.height) / 2 - 20;
@@ -207,14 +219,66 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
     [getRadiusFromPointer, getTimeFromRadius, seekToPosition]
   );
 
-  const handleMouseUp = useCallback(() => {
-    if (isDraggingRef.current && dragPositionRef.current !== null) {
-      // Final seek to the exact position
-      seekToPosition(dragPositionRef.current);
-    }
+  const handlePointerUp = useCallback(
+    (event: PointerEvent) => {
+      const canvas = canvasRef.current;
+
+      if (isDraggingRef.current) {
+        if (dragPositionRef.current !== null) {
+          // Final seek to the exact position
+          seekToPosition(dragPositionRef.current);
+        }
+      } else if (canvas && player) {
+        // A press that never grabbed the playhead is a tap: seek to it.
+        // This replaces the old click handler, so a scrub no longer also fires
+        // a second seek at the release point.
+        const rect = canvas.getBoundingClientRect();
+        const canvasRadius = Math.min(rect.width, rect.height) / 2 - 20;
+        const radius = getRadiusFromPointer(event, canvas);
+        seekToPosition(getTimeFromRadius(radius, canvasRadius));
+      }
+
+      if (canvas?.hasPointerCapture(event.pointerId)) {
+        canvas.releasePointerCapture(event.pointerId);
+      }
+      isDraggingRef.current = false;
+      dragPositionRef.current = null;
+    },
+    [player, getRadiusFromPointer, getTimeFromRadius, seekToPosition]
+  );
+
+  const handlePointerCancel = useCallback(() => {
     isDraggingRef.current = false;
     dragPositionRef.current = null;
-  }, [seekToPosition]);
+  }, []);
+
+  // Aim the tonearm so its stylus sits exactly on the needle dot.
+  // The dot travels a straight groove line while a pivoting arm sweeps an arc, so
+  // the shaft length is recomputed each frame to bridge the two — the same thing
+  // the design does (it derives width from hypot(dx, dy) per render).
+  const positionTonearm = useCallback(
+    (canvas: HTMLCanvasElement, radius: number, needleRadius: number) => {
+      const arm = tonearmRef.current;
+      if (!arm) return;
+
+      const centerX = canvas.width / 2;
+      const centerY = canvas.height / 2;
+
+      const pivotX = centerX + radius * PIVOT_X;
+      const pivotY = centerY + radius * PIVOT_Y;
+
+      const dx = centerX + Math.cos(GROOVE_ANGLE) * needleRadius - pivotX;
+      const dy = centerY + Math.sin(GROOVE_ANGLE) * needleRadius - pivotY;
+
+      // Canvas coordinates are CSS pixels here (no DPR scaling), but the canvas
+      // may be letterboxed inside the deck, so add its offset.
+      arm.style.setProperty('--pivot-x', `${pivotX + canvas.offsetLeft}px`);
+      arm.style.setProperty('--pivot-y', `${pivotY + canvas.offsetTop}px`);
+      arm.style.setProperty('--arm-angle', `${Math.atan2(dy, dx)}rad`);
+      arm.style.setProperty('--arm-length', `${Math.hypot(dx, dy)}px`);
+    },
+    []
+  );
 
   const drawVinyl = useCallback(
     (ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement) => {
@@ -234,15 +298,46 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
         ctx.translate(-centerX, -centerY);
       }
 
-      // Draw vinyl background
-      ctx.fillStyle = '#1a1a1a';
+      // Advance the platter. One revolution per SPIN_PERIOD_MS, matching the
+      // design's 14s loop; frozen while paused.
+      const nowTs = performance.now();
+      const sinceLastFrame = lastSpinTsRef.current === null ? 0 : nowTs - lastSpinTsRef.current;
+      lastSpinTsRef.current = nowTs;
+      // Read the store directly: pausedRef is only fed by the SDK poll, which the
+      // mount-time animation closure may never reach.
+      if (usePlayerStore.getState().isPlaying) {
+        spinAngleRef.current =
+          (spinAngleRef.current + (sinceLastFrame / SPIN_PERIOD_MS) * Math.PI * 2) % (Math.PI * 2);
+      }
+
+      // Everything from here to the matching restore rotates with the record.
+      // The needle is drawn afterwards, outside this transform, so it keeps
+      // marking the true playback position at 3 o'clock.
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.rotate(spinAngleRef.current);
+      ctx.translate(-centerX, -centerY);
+
+      // Draw vinyl background — offset radial gradient gives the disc a lit edge
+      const discGradient = ctx.createRadialGradient(
+        centerX - radius * 0.24,
+        centerY - radius * 0.36,
+        radius * 0.05,
+        centerX,
+        centerY,
+        radius
+      );
+      discGradient.addColorStop(0, '#242938');
+      discGradient.addColorStop(0.46, '#0f1015');
+      discGradient.addColorStop(1, '#050609');
+      ctx.fillStyle = discGradient;
       ctx.beginPath();
       ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
       ctx.fill();
 
       // Draw grooves
       const grooveCount = 15;
-      ctx.strokeStyle = '#333';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
       ctx.lineWidth = 1;
 
       for (let i = 1; i <= grooveCount; i++) {
@@ -254,7 +349,7 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
 
       // Draw center hole (scaled to vinyl size)
       const holeRadius = radius * 0.02; // About 2% of vinyl radius
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = '#0b0a08';
       ctx.beginPath();
       ctx.arc(centerX, centerY, holeRadius, 0, Math.PI * 2);
       ctx.fill();
@@ -303,7 +398,8 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
         }
       }
 
-      // Reserve center measurement values (kept for future layout tuning)
+      // End of the rotating platter
+      ctx.restore();
 
       // Draw needle/progress indicator AFTER artwork so it remains visible
       // Computes progress as (sum(previous track durations) + current position) / side total
@@ -447,13 +543,15 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
 
           const progress = sideElapsedMs / sideTotalMs; // 0..1 along the active side
 
-          // Needle stays at 3 o'clock (0 degrees) and moves inward like real vinyl
-          const needleAngle = 0; // Always at 3 o'clock
+          // Needle rides the groove line and moves inward like real vinyl
+          const needleAngle = GROOVE_ANGLE;
 
           // Calculate radial position: starts at outer edge, moves toward center as track progresses
-          const outerRadius = radius - 10; // Start near outer edge
-          const innerRadius = radius * 0.3; // End at about 30% of radius (near center)
+          const outerRadius = radius * R_START; // outer groove: side start
+          const innerRadius = radius * R_END; // inner groove: side end
           const needleRadius = outerRadius - progress * (outerRadius - innerRadius);
+
+          positionTonearm(canvas, radius, needleRadius);
 
           if (shouldLog) {
             console.log('🎯 Needle Position:', {
@@ -470,22 +568,25 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
 
           // Draw prominent needle indicator
           // Outer glow (brand accent)
-          ctx.fillStyle = 'rgba(99, 102, 241, 0.35)';
+          ctx.fillStyle = 'rgba(124, 108, 245, 0.35)';
           ctx.beginPath();
           ctx.arc(needleX, needleY, 12, 0, Math.PI * 2);
           ctx.fill();
 
           // Inner dot
-          ctx.fillStyle = '#6366f1';
+          ctx.fillStyle = '#7c6cf5';
           ctx.beginPath();
           ctx.arc(needleX, needleY, 8, 0, Math.PI * 2);
           ctx.fill();
 
           // Center highlight
-          ctx.fillStyle = '#a5b4fc';
+          ctx.fillStyle = '#c9c1ff';
           ctx.beginPath();
           ctx.arc(needleX, needleY, 3, 0, Math.PI * 2);
           ctx.fill();
+        } else {
+          // Nothing loaded: rest the arm over the lead-in groove
+          positionTonearm(canvas, radius, radius * R_START);
         }
       }
 
@@ -504,6 +605,7 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
       album.sideBTracks,
       artwork.coverUrl,
       album.currentAlbum,
+      positionTonearm,
     ]
   );
 
@@ -617,20 +719,22 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    canvas.addEventListener('click', handleCanvasClick);
-    canvas.addEventListener('mousedown', handleMouseDown);
-    canvas.addEventListener('mousemove', handleMouseMove);
-    canvas.addEventListener('mouseup', handleMouseUp);
-    canvas.addEventListener('mouseleave', handleMouseUp);
+    // Pointer events cover mouse, touch and pen in one path. Registered
+    // non-passive so preventDefault can suppress the browser's own gesture
+    // once a scrub has started.
+    const opts = { passive: false };
+    canvas.addEventListener('pointerdown', handlePointerDown, opts);
+    canvas.addEventListener('pointermove', handlePointerMove, opts);
+    canvas.addEventListener('pointerup', handlePointerUp);
+    canvas.addEventListener('pointercancel', handlePointerCancel);
 
     return () => {
-      canvas.removeEventListener('click', handleCanvasClick);
-      canvas.removeEventListener('mousedown', handleMouseDown);
-      canvas.removeEventListener('mousemove', handleMouseMove);
-      canvas.removeEventListener('mouseup', handleMouseUp);
-      canvas.removeEventListener('mouseleave', handleMouseUp);
+      canvas.removeEventListener('pointerdown', handlePointerDown);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('pointerup', handlePointerUp);
+      canvas.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [handleCanvasClick, handleMouseDown, handleMouseMove, handleMouseUp]);
+  }, [handlePointerDown, handlePointerMove, handlePointerUp, handlePointerCancel]);
 
   // Start playback when side changes
   useEffect(() => {
@@ -659,9 +763,11 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
   }, [vinyl.activeSide, album.sideATracks, album.sideBTracks]);
 
   const handleMouseMoveForCursor = useCallback(
-    (event: MouseEvent) => {
+    (event: PointerEvent) => {
       const canvas = canvasRef.current;
       if (!canvas || !player) return;
+      // Hover cursors are meaningless for touch, and it would fight the tap state
+      if (event.pointerType !== 'mouse') return;
 
       const rect = canvas.getBoundingClientRect();
       const canvasRadius = Math.min(rect.width, rect.height) / 2 - 20;
@@ -680,12 +786,12 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
         const sideElapsedMs = elapsedBeforeCurrent + animatedPositionMsRef.current;
         const progress = sideElapsedMs / sideTotalMs;
 
-        const outerRadius = canvasRadius - 10;
-        const innerRadius = canvasRadius * 0.3;
+        const outerRadius = canvasRadius * R_START;
+        const innerRadius = canvasRadius * R_END;
         const needleRadius = outerRadius - progress * (outerRadius - innerRadius);
 
         // Show grab cursor when near needle
-        if (Math.abs(radius - needleRadius) < 30) {
+        if (Math.abs(radius - needleRadius) < grabSlopFor('mouse')) {
           canvas.style.cursor = isDraggingRef.current ? 'grabbing' : 'grab';
         } else {
           canvas.style.cursor = 'pointer';
@@ -703,8 +809,14 @@ export function VinylDeck({ className = '' }: VinylDeckProps) {
         ref={canvasRef}
         className="vinyl-canvas"
         style={{ cursor: player ? 'pointer' : 'default' }}
-        onMouseMove={handleMouseMoveForCursor as any}
+        onPointerMove={handleMouseMoveForCursor as any}
       />
+      <div ref={tonearmRef} className="tonearm" aria-hidden="true">
+        <span className="tonearm-weight" />
+        <span className="tonearm-pivot" />
+        <span className="tonearm-shaft" />
+        <span className="tonearm-head" />
+      </div>
     </div>
   );
 }

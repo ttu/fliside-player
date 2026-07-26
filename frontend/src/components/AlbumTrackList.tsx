@@ -2,6 +2,7 @@ import { useUIStore } from '../stores/uiStore';
 import { usePlayerStore } from '../stores/playerStore';
 import { triggerPremiumWarning } from '../utils/premiumWarning';
 import { SpotifyTrack } from '../types';
+import { HeartIcon } from './icons';
 
 interface AlbumTrackListProps {
   className?: string;
@@ -83,33 +84,40 @@ export function AlbumTrackList({ className = '' }: AlbumTrackListProps) {
     );
   }
 
+  const favorited = isFavorite(album.currentAlbum.id);
+
   return (
     <div className={`album-track-list ${className}`}>
-      <div className="album-header">
-        <div className="album-cover">
-          <img
-            src={album.currentAlbum.images[0]?.url}
-            alt={album.currentAlbum.name}
-            className="cover-image"
-          />
-          <button
-            className={`album-favorite-toggle ${isFavorite(album.currentAlbum.id) ? 'is-favorite' : ''}`}
-            onClick={handleFavoriteToggle}
-            title={isFavorite(album.currentAlbum.id) ? 'Remove from favorites' : 'Add to favorites'}
-          >
-            ♥
-          </button>
-        </div>
-        <div className="album-info">
-          <h2 className="album-title">{album.currentAlbum.name}</h2>
-          <p className="album-artist">{album.currentAlbum.artists.map(a => a.name).join(', ')}</p>
-          <p className="album-year">{new Date(album.currentAlbum.release_date).getFullYear()}</p>
-        </div>
+      <div className="album-cover">
+        <img
+          src={album.currentAlbum.images[0]?.url}
+          alt={album.currentAlbum.name}
+          className="cover-image"
+        />
+        <button
+          className={`album-favorite-toggle ${favorited ? 'is-favorite' : ''}`}
+          onClick={handleFavoriteToggle}
+          title={favorited ? 'Remove from favorites' : 'Add to favorites'}
+          aria-label={favorited ? 'Remove from favorites' : 'Add to favorites'}
+        >
+          <HeartIcon size={18} />
+        </button>
+      </div>
+
+      <div className="album-info">
+        <h2 className="album-title">{album.currentAlbum.name}</h2>
+        <p className="album-artist">{album.currentAlbum.artists.map(a => a.name).join(', ')}</p>
+        <p className="album-meta">
+          <span>{new Date(album.currentAlbum.release_date).getFullYear()}</span>
+          <span>·</span>
+          <span>{album.currentAlbum.total_tracks} tracks</span>
+        </p>
       </div>
 
       <div className="track-list">
         <div className="side-title">
-          <h3>Side {vinyl.activeSide} Tracks</h3>
+          <span className="side-badge">{vinyl.activeSide}</span>
+          <h3>Side {vinyl.activeSide}</h3>
           <span className="side-duration">{calculateSideDuration(currentTracks)}</span>
         </div>
         <ul className="tracks">

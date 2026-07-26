@@ -3,9 +3,23 @@ import { createPortal } from 'react-dom';
 import { useUIStore } from '../stores/uiStore';
 import { usePlayerStore } from '../stores/playerStore';
 import { getDevices, transferPlayback } from '../utils/spotify';
+import { ChevronUpIcon, DeviceIcon, LaptopIcon, PhoneIcon, SpeakerIcon } from './icons';
 
 interface DevicePickerProps {
   className?: string;
+}
+
+function deviceIconFor(type: string) {
+  switch (type) {
+    case 'Computer':
+      return <LaptopIcon size={16} />;
+    case 'Smartphone':
+      return <PhoneIcon size={16} />;
+    case 'Speaker':
+      return <SpeakerIcon size={16} />;
+    default:
+      return <DeviceIcon size={16} />;
+  }
 }
 
 export function DevicePicker({ className = '' }: DevicePickerProps) {
@@ -51,8 +65,7 @@ export function DevicePicker({ className = '' }: DevicePickerProps) {
       const rect = buttonRef.current.getBoundingClientRect();
       setDropdownStyle({
         bottom: window.innerHeight - rect.top + 8, // Position above the button with gap
-        left: rect.left,
-        width: rect.width,
+        right: window.innerWidth - rect.right, // Right-align with the trigger
       });
     }
   }, [isOpen]);
@@ -84,14 +97,18 @@ export function DevicePicker({ className = '' }: DevicePickerProps) {
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Select playback device"
       >
-        <span className="device-icon">🎵</span>
+        <span className="device-icon">{deviceIconFor(activeDevice?.type || '')}</span>
         <span className="device-name">{activeDevice?.name || 'Select Device'}</span>
-        <span className={`dropdown-arrow ${isOpen ? 'open' : ''}`}>▼</span>
+        <span className={`dropdown-arrow ${isOpen ? 'open' : ''}`}>
+          <ChevronUpIcon size={12} />
+        </span>
       </button>
 
       {isOpen
         ? createPortal(
             <div className="device-dropdown" style={dropdownStyle}>
+              <div className="dropdown-eyebrow">Connect to a device</div>
+
               {error && <div className="device-error">{error}</div>}
 
               {devices.loading ? (
@@ -104,21 +121,14 @@ export function DevicePicker({ className = '' }: DevicePickerProps) {
                       className={`device-item ${device.is_active || device.id === currentDeviceId ? 'active' : ''}`}
                       onClick={() => handleDeviceSelect(device.id)}
                     >
+                      <span className="device-type-icon">{deviceIconFor(device.type)}</span>
                       <div className="device-info">
-                        <span className="device-type-icon">
-                          {device.type === 'Computer'
-                            ? '💻'
-                            : device.type === 'Smartphone'
-                              ? '📱'
-                              : device.type === 'Speaker'
-                                ? '🔊'
-                                : '🎵'}
-                        </span>
                         <span className="device-name">{device.name}</span>
-                        {(device.is_active || device.id === currentDeviceId) && (
-                          <span className="active-indicator">●</span>
-                        )}
+                        <span className="device-kind">{device.type}</span>
                       </div>
+                      {(device.is_active || device.id === currentDeviceId) && (
+                        <span className="active-indicator" />
+                      )}
                     </li>
                   ))}
                 </ul>

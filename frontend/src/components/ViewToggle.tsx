@@ -1,4 +1,5 @@
 import { useUIStore } from '../stores/uiStore';
+import { DiscIcon, HeartIcon } from './icons';
 
 interface ViewToggleProps {
   className?: string;
@@ -17,7 +18,9 @@ export function ViewToggle({ className = '' }: ViewToggleProps) {
         aria-label="Vinyl view"
         title="Vinyl view (C)"
       >
-        <span className="view-icon">◉</span>
+        <span className="view-icon">
+          <DiscIcon size={15} />
+        </span>
         <span className="view-label">Vinyl</span>
       </button>
       <button
@@ -28,7 +31,9 @@ export function ViewToggle({ className = '' }: ViewToggleProps) {
         aria-label="Favorites view"
         title="Favorites view (C)"
       >
-        <span className="view-icon">♥</span>
+        <span className="view-icon">
+          <HeartIcon size={15} />
+        </span>
         <span className="view-label">Favorites</span>
       </button>
     </div>

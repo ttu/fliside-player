@@ -8,6 +8,7 @@ import { VinylDeck } from './components/VinylDeck';
 import { FavoritesView } from './components/FavoritesView';
 import { SearchBar } from './components/SearchBar';
 import { PlayerControls } from './components/PlayerControls';
+import { VolumeControl } from './components/VolumeControl';
 import { DevicePicker } from './components/DevicePicker';
 import { ViewToggle } from './components/ViewToggle';
 import { FlipButton } from './components/FlipButton';
@@ -109,52 +110,53 @@ function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <div className="header-left">
-          <h1
-            className="app-title"
-            onClick={() => setViewMode('vinyl')}
-            title="Switch to Vinyl view"
-          >
-            FlipSide Player
-          </h1>
-          <SearchBar className="header-search" />
+        <div
+          className="app-brand"
+          onClick={() => setViewMode('vinyl')}
+          title="Switch to Vinyl view"
+        >
+          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-name">FlipSide</span>
         </div>
 
-        <div className="header-right">
-          <ViewToggle />
-          <UserMenu />
-        </div>
+        <SearchBar className="header-search" />
+
+        <ViewToggle />
+        <UserMenu />
       </header>
 
       <PremiumWarning />
 
       <main className="app-main">
-        {view.mode === 'vinyl' && (
-          <div className="album-info-section left-side">
-            <AlbumTrackList />
-          </div>
-        )}
-
-        <div className={`player-section ${view.mode}`}>
-          <div className={`view-container ${view.mode}`}>
-            {view.mode === 'vinyl' ? (
-              <VinylDeck className="main-view" />
-            ) : (
-              <FavoritesView className="main-view" />
-            )}
-          </div>
-
-          {view.mode === 'vinyl' && (
-            <div className="vinyl-controls">
+        {view.mode === 'vinyl' ? (
+          <div className="vinyl-layout">
+            <aside className="now-playing-panel">
+              <AlbumTrackList />
               <FlipButton />
-            </div>
-          )}
-        </div>
+            </aside>
+
+            <section className="vinyl-stage">
+              <div className="vinyl-stage-glow" aria-hidden="true" />
+              <div className="vinyl-stage-record">
+                <VinylDeck className="main-view" />
+                <div className="vinyl-sheen" aria-hidden="true" />
+              </div>
+              <div className="vinyl-stage-caption">
+                <span>Now spinning</span>
+                <span className="caption-dot">·</span>
+                <span className="caption-hint">drag the playhead to seek · F to flip</span>
+              </div>
+            </section>
+          </div>
+        ) : (
+          <FavoritesView className="main-view" />
+        )}
       </main>
 
       <footer className="app-footer">
         <PlayerControls className="main-controls" />
         <div className="footer-right">
+          <VolumeControl />
           <DevicePicker />
         </div>
       </footer>

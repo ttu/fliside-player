@@ -5,6 +5,7 @@ import { getFullAlbum, splitAlbumIntoSides } from '../utils/spotify';
 import { FavoriteAlbum, SpotifyAlbum, SpotifyTrack } from '../types';
 import { StorageSettings, StorageType } from './StorageSettings';
 import { triggerPremiumWarning } from '../utils/premiumWarning';
+import { ArrowLeftIcon, CloseIcon, HeartIcon, PlayIcon, SlidersIcon } from './icons';
 
 interface FavoritesViewProps {
   className?: string;
@@ -141,84 +142,69 @@ export function FavoritesView({ className = '' }: FavoritesViewProps) {
   };
 
   if (expandedAlbum) {
+    const sides = [
+      { label: 'A' as const, tracks: expandedAlbum.sideA },
+      { label: 'B' as const, tracks: expandedAlbum.sideB },
+    ];
+
     return (
       <div className={`favorites-view expanded ${className}`}>
-        <div className="expanded-header">
-          <button onClick={handleCloseExpanded} className="back-button">
-            ← Back to Favorites
-          </button>
-          <h2>{expandedAlbum.album.name}</h2>
-          <p>{formatArtists(expandedAlbum.album.artists)}</p>
-        </div>
+        <button onClick={handleCloseExpanded} className="back-button">
+          <ArrowLeftIcon size={15} />
+          Back to Favorites
+        </button>
 
         <div className="expanded-content">
-          <div className="expanded-album-cover">
-            <img
-              src={expandedAlbum.album.images[0]?.url || '/default-album.png'}
-              alt={expandedAlbum.album.name}
-            />
+          <div className="expanded-album-summary">
+            <div className="expanded-album-cover">
+              <img
+                src={expandedAlbum.album.images[0]?.url || '/default-album.png'}
+                alt={expandedAlbum.album.name}
+              />
+            </div>
+            <h2 className="album-title">{expandedAlbum.album.name}</h2>
+            <p className="album-artist">{formatArtists(expandedAlbum.album.artists)}</p>
+            <p className="album-meta">
+              <span>{new Date(expandedAlbum.album.release_date).getFullYear()}</span>
+              <span>·</span>
+              <span>{expandedAlbum.album.total_tracks} tracks</span>
+            </p>
           </div>
 
           <div className="sides-container">
-            <div className="side-section">
-              <div className="side-header">
-                <div className="side-title">
-                  <h3>Side A</h3>
-                  <span className="side-duration">
-                    {calculateSideDuration(expandedAlbum.sideA)}
-                  </span>
-                </div>
-                <button
-                  onClick={() => handlePlaySide('A')}
-                  className="play-side-btn primary"
-                  disabled={album.loading}
-                >
-                  {album.loading ? '⟳' : '▶ Play Side A'}
-                </button>
-              </div>
-              <div className="track-list">
-                {expandedAlbum.sideA.map((track, index) => (
-                  <div
-                    key={track.id}
-                    className={`track-item ${currentTrack?.id === track.id ? 'current' : ''}`}
-                  >
-                    <span className="track-number">{index + 1}</span>
-                    <span className="track-name">{track.name}</span>
-                    <span className="track-duration">{formatDuration(track.duration_ms)}</span>
+            {sides.map(side => (
+              <div key={side.label} className="side-section">
+                <div className="side-header">
+                  <div className="side-title">
+                    <span className="side-badge">{side.label}</span>
+                    <div>
+                      <h3>Side {side.label}</h3>
+                      <span className="side-duration">{calculateSideDuration(side.tracks)}</span>
+                    </div>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="side-section">
-              <div className="side-header">
-                <div className="side-title">
-                  <h3>Side B</h3>
-                  <span className="side-duration">
-                    {calculateSideDuration(expandedAlbum.sideB)}
-                  </span>
-                </div>
-                <button
-                  onClick={() => handlePlaySide('B')}
-                  className="play-side-btn primary"
-                  disabled={album.loading}
-                >
-                  {album.loading ? '⟳' : '▶ Play Side B'}
-                </button>
-              </div>
-              <div className="track-list">
-                {expandedAlbum.sideB.map((track, index) => (
-                  <div
-                    key={track.id}
-                    className={`track-item ${currentTrack?.id === track.id ? 'current' : ''}`}
+                  <button
+                    onClick={() => handlePlaySide(side.label)}
+                    className="play-side-btn primary"
+                    disabled={album.loading}
                   >
-                    <span className="track-number">{index + 1}</span>
-                    <span className="track-name">{track.name}</span>
-                    <span className="track-duration">{formatDuration(track.duration_ms)}</span>
-                  </div>
-                ))}
+                    <PlayIcon size={14} />
+                    Play
+                  </button>
+                </div>
+                <div className="track-list">
+                  {side.tracks.map((track, index) => (
+                    <div
+                      key={track.id}
+                      className={`track-item ${currentTrack?.id === track.id ? 'current' : ''}`}
+                    >
+                      <span className="track-number">{index + 1}</span>
+                      <span className="track-name">{track.name}</span>
+                      <span className="track-duration">{formatDuration(track.duration_ms)}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>
@@ -229,15 +215,19 @@ export function FavoritesView({ className = '' }: FavoritesViewProps) {
     <div className={`favorites-view ${className}`}>
       <div className="favorites-header">
         <div className="favorites-title">
+          <div className="favorites-eyebrow">Your Collection</div>
           <h2>Favorite Albums</h2>
-          <p className="favorites-count">{favorites.length} favorite albums</p>
+          <p className="favorites-count">
+            {favorites.length} {favorites.length === 1 ? 'album' : 'albums'} saved to your shelf
+          </p>
         </div>
         <button
           className="settings-button"
           onClick={() => setShowSettings(!showSettings)}
           title="Storage Settings"
         >
-          ⚙️
+          <SlidersIcon size={15} />
+          Storage
         </button>
       </div>
 
@@ -247,44 +237,55 @@ export function FavoritesView({ className = '' }: FavoritesViewProps) {
 
       {favorites.length === 0 ? (
         <div className="empty-favorites">
-          <div className="empty-icon">♥</div>
+          <div className="empty-icon">
+            <HeartIcon size={34} />
+          </div>
           <h3>No favorite albums yet</h3>
           <p>Click the heart icon next to any album to add it to your favorites</p>
         </div>
       ) : (
         <div className="favorites-grid">
           {favorites.map(favorite => (
-            <div key={favorite.id} className="favorite-item">
+            <div
+              key={favorite.id}
+              className="favorite-item"
+              onClick={() => handleExpandAlbum(favorite)}
+            >
               <div className="favorite-cover">
                 <img
                   src={favorite.album.images[0]?.url || '/default-album.png'}
                   alt={favorite.album.name}
-                  onClick={() => handleExpandAlbum(favorite)}
                 />
                 <button
                   className="expand-overlay"
                   onClick={() => handleExpandAlbum(favorite)}
                   title="View album tracks"
+                  aria-label="View album tracks"
                   disabled={loadingExpand === favorite.album.id}
                 >
-                  {loadingExpand === favorite.album.id ? '⟳' : '⋯'}
+                  <PlayIcon size={18} />
+                </button>
+                <button
+                  onClick={e => {
+                    e.stopPropagation();
+                    handleRemoveFavorite(favorite.id);
+                  }}
+                  className="remove-favorite-btn"
+                  title="Remove from favorites"
+                  aria-label="Remove from favorites"
+                >
+                  <CloseIcon size={14} />
                 </button>
               </div>
               <div className="favorite-info">
                 <h3 className="album-title">{favorite.album.name}</h3>
                 <p className="album-artist">{formatArtists(favorite.album.artists)}</p>
-                <p className="album-year">{new Date(favorite.album.release_date).getFullYear()}</p>
+                <p className="album-meta">
+                  <span>{new Date(favorite.album.release_date).getFullYear()}</span>
+                  <span>·</span>
+                  <span>{favorite.album.total_tracks} tracks</span>
+                </p>
                 <p className="date-added">Added {formatDate(favorite.dateAdded)}</p>
-              </div>
-              <div className="favorite-actions">
-                <button
-                  onClick={() => handleRemoveFavorite(favorite.id)}
-                  className="remove-favorite-btn"
-                  title="Remove from favorites"
-                  aria-label="Remove from favorites"
-                >
-                  ×
-                </button>
               </div>
             </div>
           ))}

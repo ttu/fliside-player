@@ -25,12 +25,12 @@ test.describe('FlipSide Player - Application Flow', () => {
 
   test('should display login screen initially', async ({ page }) => {
     // Check for login screen elements
-    await expect(page.locator('h1:has-text("FlipSide Player")')).toBeVisible();
+    await expect(page.locator('h1:has-text("Your music, on the flip side")')).toBeVisible();
     await expect(page.locator('p:has-text("A vinyl-inspired Spotify player")')).toBeVisible();
     await expect(page.locator('button:has-text("Connect with Spotify")')).toBeVisible();
     // Check for premium note - text includes "Note: " prefix
     await expect(
-      page.locator('.premium-note:has-text("Spotify Premium subscription required")')
+      page.locator('.premium-note:has-text("Spotify Premium required for playback")')
     ).toBeVisible();
   });
 
@@ -54,7 +54,7 @@ test.describe('FlipSide Player - Application Flow', () => {
     await page.waitForSelector('.app-header', { timeout: 15000 });
 
     // Verify main app UI elements are visible
-    await expect(page.locator('h1:has-text("FlipSide Player")')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.app-brand')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('input[placeholder*="Search"]')).toBeVisible({ timeout: 5000 });
     await expect(page.locator('.app-main')).toBeVisible({ timeout: 5000 });
   });
@@ -134,7 +134,7 @@ test.describe('FlipSide Player - Application Flow', () => {
     await page.waitForSelector('.app-header', { timeout: 15000 });
 
     // Wait for vinyl deck to be visible
-    const vinylDeck = page.locator('.player-section');
+    const vinylDeck = page.locator('.vinyl-layout');
     await expect(vinylDeck).toBeVisible({ timeout: 5000 });
   });
 
@@ -168,8 +168,8 @@ test.describe('FlipSide Player - Application Flow', () => {
     await page.waitForSelector('.app-header', { timeout: 15000 });
 
     // Look for user menu in header
-    const headerRight = page.locator('.header-right');
-    await expect(headerRight).toBeVisible({ timeout: 5000 });
+    const header = page.locator('.app-header');
+    await expect(header).toBeVisible({ timeout: 5000 });
 
     // User menu should be within header-right
     const userMenu = page.locator('.user-menu');
@@ -212,7 +212,7 @@ test.describe('FlipSide Player - Application Flow', () => {
 
       // Should redirect back to login screen
       await page.waitForSelector('button:has-text("Connect with Spotify")', { timeout: 5000 });
-      await expect(page.locator('h1:has-text("FlipSide Player")')).toBeVisible();
+      await expect(page.locator('h1:has-text("Your music, on the flip side")')).toBeVisible();
     } else {
       // If logout button doesn't exist, skip this test
       test.skip();
@@ -232,7 +232,7 @@ test.describe('FlipSide Player - Application Flow', () => {
     await page.waitForSelector('.app-header', { timeout: 15000 });
 
     // Verify we're logged in
-    await expect(page.locator('h1:has-text("FlipSide Player")')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.app-brand')).toBeVisible({ timeout: 5000 });
 
     // Reload the page
     await page.reload({ waitUntil: 'networkidle' });
@@ -240,7 +240,7 @@ test.describe('FlipSide Player - Application Flow', () => {
     // Should still be authenticated (session cookie should persist)
     // Wait for app to check auth and render
     await page.waitForSelector('.app-header', { timeout: 10000 });
-    await expect(page.locator('h1:has-text("FlipSide Player")')).toBeVisible({ timeout: 5000 });
+    await expect(page.locator('.app-brand')).toBeVisible({ timeout: 5000 });
     // Should NOT see login screen
     await expect(page.locator('button:has-text("Connect with Spotify")')).not.toBeVisible({
       timeout: 3000,
@@ -319,7 +319,9 @@ test.describe('FlipSide Player - Application Flow', () => {
     await page.waitForSelector('.expanded-content', { timeout: 10000 });
 
     // Click "Play Side A" button
-    const playSideAButton = page.locator('button:has-text("Play Side A")');
+    const playSideAButton = page
+      .locator('.side-section', { hasText: 'Side A' })
+      .locator('.play-side-btn');
     await expect(playSideAButton).toBeVisible({ timeout: 5000 });
 
     // Wait for playback API call
@@ -336,7 +338,7 @@ test.describe('FlipSide Player - Application Flow', () => {
     ]);
 
     // Verify we switched to vinyl view (playback switches to vinyl view)
-    await page.waitForSelector('.player-section', { timeout: 5000 });
-    await expect(page.locator('.player-section')).toBeVisible({ timeout: 5000 });
+    await page.waitForSelector('.vinyl-layout', { timeout: 5000 });
+    await expect(page.locator('.vinyl-layout')).toBeVisible({ timeout: 5000 });
   });
 });
