@@ -364,6 +364,8 @@ class MockSpotifyPlayer implements Spotify.Player {
   setTrack(track: Spotify.WebPlaybackTrack): void {
     this.state.track = track;
     this.state.position = 0;
+    // Each track gets its own noise bed, so a change is audible as well as visible.
+    this.noise.setTrackKey(track.uri || track.id || track.name);
     // Update duration from track
     if (track.duration_ms) {
       this.state.duration = track.duration_ms;
